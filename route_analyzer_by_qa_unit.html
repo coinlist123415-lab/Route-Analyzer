@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route Analyzer by QA Unit</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    *{box-sizing:border-box} body{margin:0;font-family:Arial,sans-serif;background:#f3f6fb;color:#111827} header{background:linear-gradient(135deg,#0f766e,#2563eb);color:#fff;padding:16px 20px} h1{margin:0;font-size:22px} header p{margin:5px 0 0;opacity:.92}.layout{display:grid;grid-template-columns:430px 1fr;min-height:calc(100vh - 78px)}.panel{background:#fff;padding:16px;border-right:1px solid #dbe3ef;overflow-y:auto}.card{background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px;padding:13px;margin-bottom:13px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}label{display:block;font-weight:700;margin-bottom:6px;font-size:13px}input,textarea,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;outline:none;background:white}textarea{min-height:94px;resize:vertical}input:focus,textarea:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14)}button{border:0;padding:10px 11px;border-radius:10px;cursor:pointer;font-weight:700}.primary{background:#2563eb;color:#fff}.success{background:#0f766e;color:#fff}.danger{background:#dc2626;color:#fff}.light{background:#e2e8f0;color:#0f172a}.full{width:100%;margin-top:8px}#map{height:100%;width:100%;min-height:650px}.hint{font-size:12px;color:#64748b;line-height:1.45;margin-top:6px}.status{display:none;margin-top:10px;padding:10px;border-radius:10px;font-size:13px;background:#eff6ff;color:#1e40af;white-space:pre-wrap}.error{background:#fef2f2;color:#991b1b}.ok{background:#ecfdf5;color:#065f46}.summary{display:grid;grid-template-columns:1fr 1fr;gap:8px}.metric{background:#fff;border:1px solid #e5e7eb;padding:12px;border-radius:12px;text-align:center}.metric b{display:block;font-size:18px;color:#0f766e}.stop{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;background:#fff;border:1px solid #e5e7eb;padding:8px;border-radius:12px;margin-bottom:8px}.num{background:#2563eb;color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px}.stop small{color:#64748b;display:block;margin-top:2px}.badge{display:inline-block;background:#e0f2fe;color:#075985;border-radius:999px;padding:3px 8px;font-size:12px;margin-top:4px}.mini{font-size:12px;padding:7px 9px}@media(max-width:900px){.layout{grid-template-columns:1fr}.panel{border-right:0}#map{height:560px}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Route Analyzer by QA Unit</h1>
+  <p>OpenStreetMap based transport route analysis tool.</p>
+</header>
+<div class="layout">
+  <aside class="panel">
+    <div class="card">
+      <label>Start Location</label>
+      <input id="startSearch" placeholder="Example: Colombo Fort, Sri Lanka" />
+      <button class="primary full" onclick="searchStart()">Search Start</button>
+      <div class="row" style="margin-top:8px">
+        <button class="light" onclick="setMode('start')">Click Start</button>
+        <button class="light" onclick="locateMe()">Use My Location</button>
+      </div>
+      <div class="hint">This version works from a local HTML file. Internet connection is required.</div>
+    </div>
+
+    <div class="card">
+      <label>Add One Pickup</label>
+      <input id="pickupName" placeholder="Pickup name / person name" />
+      <input id="pickupSearch" placeholder="Example: Negombo Bus Stand" style="margin-top:8px" />
+      <button class="success full" onclick="searchPickup()">Search & Add Pickup</button>
+      <button class="light full" onclick="setMode('pickup')">Map Click Pickup Add</button>
+    </div>
+
+    <div class="card">
+      <label>Add Many Pickup Locations</label>
+      <textarea id="bulkText" placeholder="One location per line. Example:\nKadawatha\nKiribathgoda\nKelaniya\nJa-Ela\nNegombo"></textarea>
+      <button class="success full" onclick="bulkAddPickups()">Add All Pickup Points</button>
+      <div class="hint">If you have many pickup points, paste them here line by line.</div>
+    </div>
+
+    <div class="card">
+      <label>Route Options</label>
+      <select id="returnMode">
+        <option value="return">Return to start after last pickup</option>
+        <option value="open">End at last pickup</option>
+      </select>
+      <button class="primary full" onclick="generateRoute()">Generate Shortest Route</button>
+      <div class="row3" style="margin-top:8px">
+        <button class="light mini" onclick="saveData()">Save</button>
+        <button class="light mini" onclick="loadData()">Load</button>
+        <button class="danger mini" onclick="clearAll()">Clear</button>
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+
+    <div class="card">
+      <label>Route Summary</label>
+      <div class="summary">
+        <div class="metric">Distance <b id="distance">0 km</b></div>
+        <div class="metric">Time <b id="duration">0 min</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Pickup Order <span id="count" class="badge">0 stops</span></label>
+      <div id="stopList" class="hint">No pickup points added yet.</div>
+    </div>
+  </aside>
+  <main id="map"></main>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let map = L.map('map').setView([7.8731,80.7718],8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+let startPoint=null,pickups=[],markers=[],routeLayer=null,mode='pickup';
+const startIcon=L.divIcon({html:'<div style="background:#0f766e;color:white;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-weight:900;border:2px solid white">S</div>',className:'',iconSize:[32,32]});
+const pickIcon=n=>L.divIcon({html:`<div style="background:#2563eb;color:white;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-weight:900;border:2px solid white">${n}</div>`,className:'',iconSize:[32,32]});
+function status(msg,type='info'){const e=document.getElementById('status');e.textContent=msg;e.className='status '+(type==='error'?'error':type==='ok'?'ok':'');e.style.display='block'}
+function setMode(m){mode=m;status(m==='start'?'Click on the map to set the start location.':'Click on the map to add a pickup point.','info')}
+map.on('click',e=>{if(mode==='start'){startPoint={lat:e.latlng.lat,lng:e.latlng.lng,name:'Start Location'};status('Start location added.','ok')}else{const name=document.getElementById('pickupName').value.trim()||`Pickup ${pickups.length+1}`;pickups.push({lat:e.latlng.lat,lng:e.latlng.lng,name});document.getElementById('pickupName').value='';status('Pickup added.','ok')}drawMarkers();renderStops()});
+async function geocode(q){const url=`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=lk&q=${encodeURIComponent(q)}`;const r=await fetch(url,{headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('Search failed');const d=await r.json();if(!d.length)throw new Error('Location not found: '+q);return {lat:+d[0].lat,lng:+d[0].lon,name:(d[0].display_name||q).split(',').slice(0,2).join(',')}}
+async function searchStart(){const q=document.getElementById('startSearch').value.trim();if(!q)return status('Please enter a start location.','error');try{status('Searching start location...');startPoint=await geocode(q);drawMarkers();map.setView([startPoint.lat,startPoint.lng],13);status('Start location added.','ok')}catch(e){status(e.message+'\nතව specific location name එකක් දාන්න.','error')}}
+async function searchPickup(){const q=document.getElementById('pickupSearch').value.trim();if(!q)return status('Please enter a pickup location.','error');try{status('Searching pickup location...');let p=await geocode(q);const custom=document.getElementById('pickupName').value.trim();if(custom)p.name=custom+' - '+p.name;pickups.push(p);document.getElementById('pickupSearch').value='';document.getElementById('pickupName').value='';drawMarkers();renderStops();map.setView([p.lat,p.lng],13);status('Pickup added.','ok')}catch(e){status(e.message+'\nතව specific location name එකක් දාන්න.','error')}}
+async function bulkAddPickups(){const lines=document.getElementById('bulkText').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)return status('Please paste the pickup list.','error');status(`Searching ${lines.length} pickup locations. This may take a moment.`);let ok=0,fail=[];for(const line of lines){try{const p=await geocode(line);p.name=line;pickups.push(p);ok++;drawMarkers();renderStops();await new Promise(r=>setTimeout(r,1100));}catch(e){fail.push(line)}}document.getElementById('bulkText').value='';status(`Added: ${ok}\nFailed: ${fail.length}${fail.length?'\nNot found: '+fail.join(', '):''}`,fail.length?'error':'ok')}
+function drawMarkers(){markers.forEach(m=>map.removeLayer(m));markers=[];if(startPoint)markers.push(L.marker([startPoint.lat,startPoint.lng],{icon:startIcon}).addTo(map).bindPopup('<b>Start</b><br>'+startPoint.name));pickups.forEach((p,i)=>markers.push(L.marker([p.lat,p.lng],{icon:pickIcon(i+1)}).addTo(map).bindPopup(`<b>Pickup ${i+1}</b><br>${p.name}`)));const all=[...(startPoint?[startPoint]:[]),...pickups];if(all.length>1){map.fitBounds(L.latLngBounds(all.map(p=>[p.lat,p.lng])),{padding:[30,30]})}}
+function renderStops(order=null){document.getElementById('count').textContent=pickups.length+' stops';const box=document.getElementById('stopList');if(!pickups.length){box.innerHTML='No pickup points added yet.';return}const arr=order?order.map(i=>pickups[i]):pickups;box.innerHTML=arr.map((p,i)=>`<div class="stop"><div class="num">${i+1}</div><div><b>${escapeHtml(p.name)}</b><small>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</small></div><button class="danger mini" onclick="removePickup(${pickups.indexOf(p)})">X</button></div>`).join('')}
+function escapeHtml(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function removePickup(i){pickups.splice(i,1);clearRouteOnly();drawMarkers();renderStops()}
+function distanceKm(a,b){const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lng-a.lng)*Math.PI/180,lat1=a.lat*Math.PI/180,lat2=b.lat*Math.PI/180;const x=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
+function nearestOrder(){let remaining=pickups.map((_,i)=>i),cur=startPoint,order=[];while(remaining.length){let best=remaining[0],bd=Infinity;for(const i of remaining){const d=distanceKm(cur,pickups[i]);if(d<bd){bd=d;best=i}}order.push(best);cur=pickups[best];remaining=remaining.filter(i=>i!==best)}return order}
+async function generateRoute(){if(!startPoint)return status('Please add a start location.','error');if(!pickups.length)return status('No pickup points added.','error');if(pickups.length>90)return status('Please use fewer than 90 stops for the public free OSRM service.','error');const order=nearestOrder();const ordered=order.map(i=>pickups[i]);let pts=[startPoint,...ordered];if(document.getElementById('returnMode').value==='return')pts.push(startPoint);const coord=pts.map(p=>`${p.lng},${p.lat}`).join(';');const url=`https://router.project-osrm.org/route/v1/driving/${coord}?overview=full&geometries=geojson&steps=false`;try{status('Generating route...');const r=await fetch(url);if(!r.ok)throw new Error('Route server error');const d=await r.json();if(d.code!=='Ok')throw new Error(d.message||'Route not found');clearRouteOnly();routeLayer=L.geoJSON(d.routes[0].geometry,{style:{weight:5,opacity:.9}}).addTo(map);map.fitBounds(routeLayer.getBounds(),{padding:[28,28]});document.getElementById('distance').textContent=(d.routes[0].distance/1000).toFixed(2)+' km';document.getElementById('duration').textContent=Math.round(d.routes[0].duration/60)+' min';renderStops(order);status('Route generated. Pickup order updated.','ok')}catch(e){status('Route generate කරන්න බැරි වුණා. Internet check කරන්න / points road වලට ලඟද බලන්න.\n'+e.message,'error')}}
+function clearRouteOnly(){if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}document.getElementById('distance').textContent='0 km';document.getElementById('duration').textContent='0 min'}
+function saveData(){localStorage.setItem('osmTransportV2',JSON.stringify({startPoint,pickups}));status('Saved in browser.','ok')}
+function loadData(){const s=localStorage.getItem('osmTransportV2');if(!s)return status('No saved data found.','error');const d=JSON.parse(s);startPoint=d.startPoint;pickups=d.pickups||[];clearRouteOnly();drawMarkers();renderStops();status('Loaded.','ok')}
+function clearAll(){startPoint=null;pickups=[];markers.forEach(m=>map.removeLayer(m));markers=[];clearRouteOnly();renderStops();status('Cleared.','ok')}
+function locateMe(){if(!navigator.geolocation)return status('Browser geolocation is not supported.','error');navigator.geolocation.getCurrentPosition(pos=>{startPoint={lat:pos.coords.latitude,lng:pos.coords.longitude,name:'My Current Location'};drawMarkers();map.setView([startPoint.lat,startPoint.lng],14);status('Current location set as start.','ok')},()=>status('Please allow location permission.','error'))}
+</script>
+</body>
+</html>
